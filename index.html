@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能安全帽监控系统</title>
+    <link rel="stylesheet" href="https://cdn.bootcdn.net/ajax/libs/mdui/1.0.2/css/mdui.min.css">
+    <script src="https://cdn.bootcdn.net/ajax/libs/mdui/1.0.2/js/mdui.min.js"></script>
+    <style>
+        body { background-color: #121212; color: #ffffff; }
+        .mdui-card { background-color: #1e1e1e; margin-bottom: 16px; }
+        .data-display { font-size: 24px; font-weight: bold; }
+        .level-1 { color: #FFC107; } /* 一级预警：黄色 */
+        .level-2 { color: #FF9800; } /* 二级报警：橙色 */
+        .level-3 { color: #F44336; animation: blink 1s infinite; } /* 三级紧急：红色闪烁 */
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        .gps-info { font-size: 14px; color: #BDBDBD; }
+    </style>
+</head>
+<body class="mdui-container mdui-p-t-2">
+
+    <!-- 标题栏 -->
+    <div class="mdui-card mdui-color-indigo">
+        <div class="mdui-card-content mdui-text-center">
+            <h3 class="mdui-text-white mdui-m-b-0">边缘AI智能安全帽监控APP</h3>
+        </div>
+    </div>
+
+    <!-- 实时数据与GPS -->
+    <div class="mdui-card">
+        <div class="mdui-card-header">
+            <div class="mdui-card-header-title">实时监控数据</div>
+        </div>
+        <div class="mdui-card-content">
+            <div class="mdui-row mdui-text-center">
+                <div class="mdui-col-xs-4">
+                    <p>环境温度</p >
+                    <p class="data-display" id="temp">25.5℃</p >
+                    <p class="mdui-text-sm" id="tempStatus">正常</p >
+                </div>
+                <div class="mdui-col-xs-4">
+                    <p>心率</p >
+                    <p class="data-display" id="hr">72次/分</p >
+                    <p class="mdui-text-sm" id="hrStatus">正常</p >
+                </div>
+                <div class="mdui-col-xs-4">
+                    <p>跌倒状态</p >
+                    <p class="data-display" id="fallStatus">正常</p >
+                    <p class="mdui-text-sm">姿态角: <span id="angle">15°</span></p >
+                </div>
+            </div>
+            <div class="mdui-divider mdui-m-t-2 mdui-m-b-2"></div>
+            <div class="mdui-text-center">
+                <p class="gps-info" id="gps">定位: 东经 116.40, 北纬 39.90</p >
+                <p class="gps-info" id="address">地址: 北京市朝阳区作业区域</p >
+            </div>
+        </div>
+    </div>
+
+    <!-- 阈值设置 -->
+    <div class="mdui-card">
+        <div class="mdui-card-header">
+            <div class="mdui-card-header-title">报警阈值设置</div>
+        </div>
+        <div class="mdui-card-content">
+            <div class="mdui-textfield mdui-textfield-floating-label">
+                <label class="mdui-textfield-label">温度报警阈值 (℃)</label>
+                <input class="mdui-textfield-input" type="number" id="tempThreshold" value="38">
+            </div>
+            <div class="mdui-textfield mdui-textfield-floating-label mdui-m-t-1">
+                <label class="mdui-textfield-label">心率报警阈值 (次/分)</label>
+                <input class="mdui-textfield-input" type="number" id="hrThreshold" value="120">
+            </div>
+            <div class="mdui-textfield mdui-textfield-floating-label mdui-m-t-1">
+                <label class="mdui-textfield-label">跌倒姿态角阈值 (°)</label>
+                <input class="mdui-textfield-input" type="number" id="angleThreshold" value="45">
+            </div>
+            <button class="mdui-btn mdui-btn-block mdui-color-teal mdui-m-t-2" onclick="saveThresholds()">保存阈值设置</button>
+        </div>
+    </div>
+
+    <!-- 手动控制与刷新 -->
+    <div class="mdui-card">
+        <div class="mdui-card-header">
+            <div class="mdui-card-header-title">手动控制</div>
+        </div>
+        <div class="mdui-card-content mdui-row">
+            <div class="mdui-col-xs-6">
+                <button class="mdui-btn mdui-btn-block mdui-color-red" onclick="triggerSOS()">模拟SOS报警</button>
+            </div>
+            <div class="mdui-col-xs-6">
+                <button class="mdui-btn mdui-btn-block mdui-color-blue-grey" onclick="refreshData()">实时更新数据</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 报警信息弹窗 -->
+    <div class="mdui-card mdui-hidden" id="alarmCard" style="background-color: #B71C1C;">
+        <div class="mdui-card-content mdui-text-center">
+            <h4 class="mdui-text-white mdui-m-b-1" id="alarmTitle">二级报警</h4>
+            <p class="mdui-text-white" id="alarmMessage">温度已超出安全阈值，请注意！</p >
+            <button class="mdui-btn mdui-btn-white mdui-m-t-2" onclick="hideAlarm()">关闭提示</button>
+        </div>
+    </div>
+
+    <script>
+        // 初始化阈值
+        let tempThreshold = 38;
+        let hrThreshold = 120;
+        let angleThreshold = 45;
+        let isInAlarm = false; // 标记是否正在报警，避免重复弹窗
+
+        // 保存阈值设置
+        function saveThresholds() {
+            tempThreshold = parseFloat(document.getElementById('tempThreshold').value) || 38;
+            hrThreshold = parseFloat(document.getElementById('hrThreshold').value) || 120;
+            angleThreshold = parseFloat(document.getElementById('angleThreshold').value) || 45;
+            mdui.snackbar({ message: '报警阈值已成功保存！' });
+            refreshData(); // 保存后立即刷新数据以应用新阈值
+        }
+
+        // 模拟SOS报警（三级报警）
+        function triggerSOS() {
+            showAlarm('三级紧急报警', '检测到SOS按键触发！已自动推送GPS定位至管理中心，请立即救援！', true);
+            // 模拟调用Wap2App原生能力：震动和响铃
+            if (window.plus) {
+                plus.device.vibrate(3000); // 震动3秒
+                // 注：Wap2App触发铃声需要配置相关权限，此处为模拟
+            }
+        }
+
+        // 显示报警信息
+        function showAlarm(title, message, isEmergency = false) {
+            if (isInAlarm) return; // 如果已有报警，不再重复显示
+            isInAlarm = true;
+
+            document.getElementById('alarmTitle').innerText = title;
+            document.getElementById('alarmMessage').innerText = message;
+            document.getElementById('alarmCard').classList.remove('mdui-hidden');
+
+            // 非紧急报警3秒后自动关闭，紧急报警需手动关闭
+            if (!isEmergency) {
+                setTimeout(hideAlarm, 3000);
+            }
+        }
+
+        // 隐藏报警信息
+        function hideAlarm() {
+            document.getElementById('alarmCard').classList.add('mdui-hidden');
+            isInAlarm = false;
+        }
+
+        // 刷新并更新数据
+        function refreshData() {
+            // 模拟从OneNET云平台获取实时数据
+            const currentTemp = (25 + Math.random() * 15).toFixed(1);
+            const currentHr = 70 + Math.floor(Math.random() * 50);
+            const currentAngle = Math.floor(Math.random() * 60); // 模拟姿态角0-60度
+            const isFallDetected = currentAngle > angleThreshold; // 根据姿态角判断是否跌倒
+
+            // 更新UI显示
+            document.getElementById('temp').innerText = currentTemp + '℃';
+            document.getElementById('hr').innerText = currentHr + '次/分';
+            document.getElementById('angle').innerText = currentAngle + '°';
+
+            // 初始化状态
+            let tempStatus = '正常', hrStatus = '正常', fallStatus = '正常'
